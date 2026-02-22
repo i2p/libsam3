@@ -52,10 +52,10 @@ extern int libsam3_debug;
 
 #define SAM3_DESTINATION_TRANSIENT (NULL)
 
-#define SAM3_PUBKEY_SIZE (516)
-#define SAM3_CERT_SIZE (100)
-#define SAM3_PRIVKEY_MIN_SIZE (884)
-#define SAM3_PRIVKEY_MAX_SIZE (1024)
+#define SAM3_PUBKEY_SIZE (512)
+#define SAM3_CERT_SIZE (512)
+#define SAM3_PRIVKEY_MIN_SIZE (512)
+#define SAM3_PRIVKEY_MAX_SIZE (4096)
 
 ////////////////////////////////////////////////////////////////////////////////
 /* returns fd or -1 */

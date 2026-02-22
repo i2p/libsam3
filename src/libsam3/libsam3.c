@@ -266,7 +266,7 @@ ssize_t sam3tcpReceive(int fd, void *buf, size_t bufSize) {
 __attribute__((format(printf, 2, 3))) int sam3tcpPrintf(int fd, const char *fmt,
                                                         ...) {
   int res;
-  char buf[1024], *p = buf;
+  char buf[8192], *p = buf;
   int size = sizeof(buf) - 1;
   //
   for (;;) {
@@ -1046,7 +1046,7 @@ Sam3Connection *sam3StreamConnect(Sam3Session *ses, const char *destkey) {
 Sam3Connection *sam3StreamAccept(Sam3Session *ses) {
   if (ses != NULL) {
     SAMFieldList *rep = NULL;
-    char repstr[1024];
+    char repstr[8192];
     Sam3Connection *conn;
     //
     if (ses->type != SAM3_SESSION_STREAM) {

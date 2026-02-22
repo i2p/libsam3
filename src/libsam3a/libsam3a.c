@@ -291,7 +291,7 @@ should not be return -1; // error
 
 ////////////////////////////////////////////////////////////////////////////////
 char *sam3PrintfVA(int *plen, const char *fmt, va_list app) {
-  char buf[1024], *p = buf;
+  char buf[8192], *p = buf;
   int size = sizeof(buf) - 1, len = 0;
   //
   if (plen != NULL)

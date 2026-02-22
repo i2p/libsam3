@@ -63,8 +63,8 @@ extern int libsam3a_debug;
 
 #define SAM3A_DESTINATION_TRANSIENT (NULL)
 
-#define SAM3A_PUBKEY_SIZE (516)
-#define SAM3A_PRIVKEY_SIZE (884)
+#define SAM3A_PUBKEY_SIZE (4096)
+#define SAM3A_PRIVKEY_SIZE (4096)
 
 ////////////////////////////////////////////////////////////////////////////////
 extern uint64_t sam3atimeval2ms(const struct timeval *tv);
