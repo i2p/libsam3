@@ -151,6 +151,42 @@ static int sam3aSocketSetTimeoutReceive (int fd, int timeoutms) {
 }
 */
 
+// last socket error: Winsock does not set errno
+static int sam3aSocketError(void) {
+#ifdef _WIN32
+  return WSAGetLastError();
+#else
+  return errno;
+#endif
+}
+
+// the call was interrupted, try again
+static int sam3aIsInterrupted(int err) {
+#ifdef _WIN32
+  return (err == WSAEINTR);
+#else
+  return (err == EINTR);
+#endif
+}
+
+// a non-blocking call has nothing to do right now
+static int sam3aIsWouldBlock(int err) {
+#ifdef _WIN32
+  return (err == WSAEWOULDBLOCK);
+#else
+  return (err == EAGAIN || err == EWOULDBLOCK);
+#endif
+}
+
+// a non-blocking connect() is started
+static int sam3aIsConnectInProgress(int err) {
+#ifdef _WIN32
+  return (err == WSAEWOULDBLOCK || err == WSAEINPROGRESS);
+#else
+  return (err == EINPROGRESS);
+#endif
+}
+
 static int sam3aBytesAvail(int fd) {
 #ifdef _WIN32
   u_long av = 0;
@@ -225,9 +261,11 @@ static int sam3aConnect(uint32_t ip, int port, int *complete) {
     addr.sin_addr.s_addr = ip;
     //
     if (connect(fd, (struct sockaddr *)&addr, sizeof(struct sockaddr_in)) < 0) {
-      if (errno == EINPROGRESS)
+      int err = sam3aSocketError();
+      //
+      if (sam3aIsConnectInProgress(err))
         break; // the process is started
-      if (errno != EINTR) {
+      if (!sam3aIsInterrupted(err)) {
         close(fd);
         return -1;
       }
@@ -265,9 +303,11 @@ static int sam3aSendBytes(int fd, const void *buf, int bufSize) {
     int wr = send(fd, c, bufSize, MSG_NOSIGNAL);
     //
     if (wr < 0) {
-      if (errno == EINTR)
+      int err = sam3aSocketError();
+      //
+      if (sam3aIsInterrupted(err))
         continue; // interrupted by signal
-      if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      if (sam3aIsWouldBlock(err)) {
         // bufSize is too big
         if (bufSize == 1)
           break; // can't send anything
@@ -871,7 +911,7 @@ static int aioLineReader(int fd, Sam3AIO *aio) {
     if ((rd = (aio->dataUsed - 1) - aio->dataPos) > av)
       rd = av;
     if ((rd = recv(fd, aio->data + aio->dataPos, rd, MSG_PEEK)) < 0) {
-      if (errno == EINTR)
+      if (sam3aIsInterrupted(sam3aSocketError()))
         continue;
       return -1;
     }
@@ -1432,9 +1472,11 @@ static void aioConnDataReader(Sam3AConnection *conn) {
     rd = recv(conn->fd, buf, av, 0);
     //
     if (rd < 0) {
-      if (errno == EINTR)
+      int err = sam3aSocketError();
+      //
+      if (sam3aIsInterrupted(err))
         continue; // interrupted by signal
-      if (errno == EAGAIN || errno == EWOULDBLOCK)
+      if (sam3aIsWouldBlock(err))
         break; // no more data
       free(buf);
       connError(conn, "IO_ERROR");
