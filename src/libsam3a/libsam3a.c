@@ -882,7 +882,7 @@ static int aioLineReader(int fd, Sam3AIO *aio) {
       if (aio->data[f] == '\n') {
         // got it!
         if (recv(fd, aio->data + aio->dataPos, f - aio->dataPos + 1, 0) !=
-            f + 1)
+            f - aio->dataPos + 1)
           return -1;                      // the thing that should not be
         aio->data[f] = 0;                 // convert to asciiz
         aio->dataUsed = aio->dataPos = f; // length
