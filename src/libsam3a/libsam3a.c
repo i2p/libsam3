@@ -899,13 +899,27 @@ static int aioSender(int fd, Sam3AIO *aio) {
 // dataSize: must be at least (dataUsed+1)
 static int aioLineReader(int fd, Sam3AIO *aio) {
   //
-  for (;;) {
+  for (int first = 1;; first = 0) {
     int av = sam3aBytesAvail(fd), rd;
     //
     if (av < 0)
       return -1;
-    if (av == 0)
+    if (av == 0) {
+      // readable with nothing to read: the peer closed the connection
+      if (first) {
+        char c;
+        //
+        if ((rd = recv(fd, &c, 1, MSG_PEEK)) == 0)
+          return -1;
+        if (rd < 0) {
+          int err = sam3aSocketError();
+          //
+          if (!sam3aIsInterrupted(err) && !sam3aIsWouldBlock(err))
+            return -1;
+        }
+      }
       return 0; // do nothing
+    }
     if (aio->dataPos >= aio->dataUsed - 1)
       return -1; // line too long
     if ((rd = (aio->dataUsed - 1) - aio->dataPos) > av)
