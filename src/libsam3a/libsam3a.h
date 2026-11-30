@@ -370,10 +370,22 @@ extern int sam3aAddSessionToFDS(Sam3ASession *ses, int maxfd, fd_set *rds,
                                 fd_set *wrs);
 
 /*
+ * same, with the exception set of select()
+ * Windows reports a failed connect() there and nowhere else: without it a
+ * refused connection never calls cbError on that system
+ */
+extern int sam3aAddSessionToFDSEx(Sam3ASession *ses, int maxfd, fd_set *rds,
+                                  fd_set *wrs, fd_set *exs);
+
+/*
  * process session i/o (and all session connections i/o)
  * should be called after successful select()
  */
 extern void sam3aProcessSessionIO(Sam3ASession *ses, fd_set *rds, fd_set *wrs);
+
+/* same, with the exception set given to sam3aAddSessionToFDSEx() */
+extern void sam3aProcessSessionIOEx(Sam3ASession *ses, fd_set *rds, fd_set *wrs,
+                                    fd_set *exs);
 
 ////////////////////////////////////////////////////////////////////////////////
 /* return malloc()ed buffer and len in 'plen' (if plen != NULL) */

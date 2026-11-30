@@ -1847,8 +1847,21 @@ int sam3aCloseConnection(Sam3AConnection *conn) {
 ////////////////////////////////////////////////////////////////////////////////
 int sam3aAddSessionToFDS(Sam3ASession *ses, int maxfd, fd_set *rds,
                          fd_set *wrs) {
+  return sam3aAddSessionToFDSEx(ses, maxfd, rds, wrs, NULL);
+}
+
+int sam3aAddSessionToFDSEx(Sam3ASession *ses, int maxfd, fd_set *rds,
+                           fd_set *wrs, fd_set *exs) {
   if (ses != NULL) {
     if (sam3aIsActiveSession(ses)) {
+      // a connect() in progress: Windows reports its failure in the
+      // exception set only
+      if (exs != NULL && ses->cbAIOProcessorW == aioSesConnected) {
+        if (maxfd < ses->fd)
+          maxfd = ses->fd;
+        FD_SET(ses->fd, exs);
+      }
+      //
       if (rds != NULL && ses->cbAIOProcessorR != NULL) {
         if (maxfd < ses->fd)
           maxfd = ses->fd;
@@ -1863,6 +1876,12 @@ int sam3aAddSessionToFDS(Sam3ASession *ses, int maxfd, fd_set *rds,
       //
       for (Sam3AConnection *c = ses->connlist; c != NULL; c = c->next) {
         if (sam3aIsActiveConnection(c)) {
+          if (exs != NULL && c->cbAIOProcessorW == aioConnConnected) {
+            if (maxfd < c->fd)
+              maxfd = c->fd;
+            FD_SET(c->fd, exs);
+          }
+          //
           if (rds != NULL && c->cbAIOProcessorR != NULL) {
             if (maxfd < c->fd)
               maxfd = c->fd;
@@ -1885,12 +1904,20 @@ int sam3aAddSessionToFDS(Sam3ASession *ses, int maxfd, fd_set *rds,
 }
 
 void sam3aProcessSessionIO(Sam3ASession *ses, fd_set *rds, fd_set *wrs) {
+  sam3aProcessSessionIOEx(ses, rds, wrs, NULL);
+}
+
+void sam3aProcessSessionIOEx(Sam3ASession *ses, fd_set *rds, fd_set *wrs,
+                             fd_set *exs) {
   if (sam3aIsActiveSession(ses)) {
     if (ses->fd >= 0 && !ses->cancelled && ses->cbAIOProcessorR != NULL &&
         rds != NULL && FD_ISSET(ses->fd, rds))
       ses->cbAIOProcessorR(ses);
+    // the end of a connect() is processed once, whichever set reports it
     if (ses->fd >= 0 && !ses->cancelled && ses->cbAIOProcessorW != NULL &&
-        wrs != NULL && FD_ISSET(ses->fd, wrs))
+        ((wrs != NULL && FD_ISSET(ses->fd, wrs)) ||
+         (exs != NULL && ses->cbAIOProcessorW == aioSesConnected &&
+          FD_ISSET(ses->fd, exs))))
       ses->cbAIOProcessorW(ses);
     //
     for (Sam3AConnection *c = ses->connlist; c != NULL; c = c->next) {
@@ -1898,7 +1925,9 @@ void sam3aProcessSessionIO(Sam3ASession *ses, fd_set *rds, fd_set *wrs) {
           rds != NULL && FD_ISSET(c->fd, rds))
         c->cbAIOProcessorR(c);
       if (c->fd >= 0 && !c->cancelled && c->cbAIOProcessorW != NULL &&
-          wrs != NULL && FD_ISSET(c->fd, wrs))
+          ((wrs != NULL && FD_ISSET(c->fd, wrs)) ||
+           (exs != NULL && c->cbAIOProcessorW == aioConnConnected &&
+            FD_ISSET(c->fd, exs))))
         c->cbAIOProcessorW(c);
     }
   }
