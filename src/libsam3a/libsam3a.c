@@ -1057,25 +1057,6 @@ static int sam3aSesStartHandshake(Sam3ASession *ses,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// the session is created: the bridge has nothing more to say on this socket,
-// it is read only to notice that the bridge closed it
-static void aioSesWatcher(Sam3ASession *ses) {
-  char buf[256];
-  int rd = recv(ses->fd, buf, sizeof(buf), 0);
-  //
-  if (rd > 0)
-    return;
-  if (rd < 0) {
-    int err = sam3aSocketError();
-    //
-    if (sam3aIsInterrupted(err) || sam3aIsWouldBlock(err))
-      return;
-    sesError(ses, "IO_ERROR");
-    return;
-  }
-  sesDisconnect(ses);
-}
-
 static void aioSesNameMeChecker(Sam3ASession *ses) {
   SAMFieldList *rep = sam3aParseReply(ses->aio.data);
   const char *v = NULL;
@@ -1098,8 +1079,7 @@ static void aioSesNameMeChecker(Sam3ASession *ses) {
   ses->pubkey[sizeof(ses->pubkey) - 1] = 0;
   sam3aFreeFieldList(rep);
   //
-  ses->cbAIOProcessorR = aioSesWatcher;
-  ses->cbAIOProcessorW = NULL;
+  ses->cbAIOProcessorR = ses->cbAIOProcessorW = NULL;
   ses->callDisconnectCB = 1;
   if (ses->cb.cbCreated != NULL)
     ses->cb.cbCreated(ses);
