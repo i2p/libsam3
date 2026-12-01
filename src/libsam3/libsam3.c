@@ -221,6 +221,17 @@ int sam3tcpDisconnect(int fd) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// was the last socket call interrupted by a signal, so that it must be
+// tried again? never on Windows: Winsock does not set errno, and its
+// WSAEINTR means that the call was cancelled
+static int sam3tcpIsInterrupted(void) {
+#ifdef __MINGW32__
+  return 0;
+#else
+  return (errno == EINTR);
+#endif
+}
+
 // <0: error; 0: ok
 int sam3tcpSend(int fd, const void *buf, size_t bufSize) {
   const char *c = (const char *)buf;
@@ -231,7 +242,7 @@ int sam3tcpSend(int fd, const void *buf, size_t bufSize) {
   while (bufSize > 0) {
     int wr = send(fd, c, bufSize, MSG_NOSIGNAL);
     //
-    if (wr < 0 && errno == EINTR)
+    if (wr < 0 && sam3tcpIsInterrupted())
       continue; // interrupted by signal
     if (wr <= 0)
       return -1; // either error or
@@ -255,7 +266,7 @@ ssize_t sam3tcpReceiveEx(int fd, void *buf, size_t bufSize, int allowPartial) {
   while (bufSize > 0) {
     int rd = recv(fd, c, bufSize, 0);
     //
-    if (rd < 0 && errno == EINTR)
+    if (rd < 0 && sam3tcpIsInterrupted())
       continue; // interrupted by signal
     if (rd == 0)
       return total;
@@ -327,7 +338,7 @@ int sam3tcpReceiveStr(int fd, char *dest, size_t maxSize) {
     char *e;
     int rd = recv(fd, d, maxSize - 1, MSG_PEEK);
     //
-    if (rd < 0 && errno == EINTR)
+    if (rd < 0 && sam3tcpIsInterrupted())
       continue; // interrupted by signal
     if (rd <= 0)
       return -1; // error or connection closed; alas
