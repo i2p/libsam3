@@ -1191,8 +1191,9 @@ int sam3StreamForward(Sam3Session *ses, const char *hostname, int port) {
       goto error;
     }
     if (sam3tcpPrintf(fd,
-                      "STREAM FORWARD ID=%s PORT=%d HOST=%s SILENT=%s\n",
-                      ses->channel, port, hostname, checkIsSilent(ses)) < 0) {
+                      "STREAM FORWARD ID=%s PORT=%d%s%s SILENT=%s\n",
+                      ses->channel, port, (hostname[0] ? " HOST=" : ""),
+                      hostname, checkIsSilent(ses)) < 0) {
       strcpyerr(ses, "IO_ERROR_PF");
       goto error;
     }

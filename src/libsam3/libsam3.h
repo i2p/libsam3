@@ -251,6 +251,8 @@ extern Sam3Connection *sam3StreamAccept(Sam3Session *ses);
 
 /*
  * sets up forwarding stream connection
+ * an empty hostname sends no HOST and lets the bridge use its default (the
+ * address the command comes from); a NULL hostname is an error
  * returns <0 on error, 0 on ok
  * you still have to call sam3CloseSession() on failure
  * sets ses->error on error
