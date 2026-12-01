@@ -329,29 +329,19 @@ int sam3tcpReceiveStr(int fd, char *dest, size_t maxSize) {
     //
     if (rd < 0 && errno == EINTR)
       continue; // interrupted by signal
-    if (rd == 0) {
-      rd = recv(fd, d, 1, 0);
-      if (rd < 0 && errno == EINTR)
-        continue; // interrupted by signal
-      if (d[0] == '\n') {
-        d[0] = 0; // remove '\n'
-        return 0;
-      }
-    } else {
-      if (rd < 0)
-        return -1; // error or connection closed; alas
-    }
+    if (rd <= 0)
+      return -1; // error or connection closed; alas
     // check for EOL
     d[maxSize - 1] = 0;
     if ((e = strchr(d, '\n')) != NULL) {
       rd = e - d + 1; // bytes to receive
-      if (sam3tcpReceive(fd, d, rd) < 0)
+      if (sam3tcpReceive(fd, d, rd) != rd)
         return -1;   // alas
       d[rd - 1] = 0; // remove '\n'
       return 0;      // done
     } else {
       // let's receive this part and go on
-      if (sam3tcpReceive(fd, d, rd) < 0)
+      if (sam3tcpReceive(fd, d, rd) != rd)
         return -1; // alas
       maxSize -= rd;
       d += rd;
