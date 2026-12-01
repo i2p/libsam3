@@ -301,6 +301,10 @@ extern int sam3aCancelConnection(Sam3AConnection *conn);
  * send data
  * this function can be used in cbSent() callback
  *
+ * the data is queued and written by sam3aProcessSessionIO(); data queued
+ * after sam3aAddSessionToFDS() built the sets is written at the next turn of
+ * the loop, once select() has returned
+ *
  * return: <0: error; 0: ok
  */
 extern int sam3aSend(Sam3AConnection *conn, const void *data, int datasize);
