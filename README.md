@@ -28,6 +28,10 @@ export LDFLAGS='-lmingw32 -lws2_32 -lwsock32 -mwindows'
 ```
 
 and run `make build`. Both libsam3 and libsam3a are available for Windows.
+Neither calls `WSAStartup()`: the application does. With libsam3a, only
+`sam3aAddSessionToFDSEx()` / `sam3aProcessSessionIOEx()` report a refused
+connection there, and the programs in `examples/sam3a` are written for POSIX
+(they include `<sys/select.h>` and use the older pair of functions).
 `
 
 ## Linker(Windows)
