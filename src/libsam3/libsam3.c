@@ -590,6 +590,7 @@ int sam3IsGoodReply(const SAMFieldList *list, const char *r0, const char *r1,
           return 1;
         }
       }
+      return 0; // no such field
     }
     return 1;
   }
