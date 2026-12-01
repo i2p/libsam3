@@ -874,8 +874,13 @@ int sam3CloseSession(Sam3Session *ses) {
       sam3CloseConnectionInternal(c);
       free(c);
     }
-    if (ses->fwd_fd >= 0)
-      sam3tcpDisconnect(ses->fwd_fd);
+    if (ses->fwd_fd >= 0) {
+      int fd = ses->fwd_fd;
+      //
+      // sam3StreamForward(), in another thread, may be about to close it
+      if (__sync_bool_compare_and_swap(&ses->fwd_fd, fd, -1))
+        sam3tcpDisconnect(fd);
+    }
     if (ses->fd >= 0)
       sam3tcpDisconnect(ses->fd);
     memset(ses, 0, sizeof(Sam3Session));
@@ -1148,6 +1153,7 @@ const char *checkIsSilent(Sam3Session *ses) {
 int sam3StreamForward(Sam3Session *ses, const char *hostname, int port) {
   if (ses != NULL) {
     SAMFieldList *rep = NULL;
+    int fd;
     //
     if (ses->type != SAM3_SESSION_STREAM) {
       strcpyerr(ses, "INVALID_SESSION_TYPE");
@@ -1161,17 +1167,17 @@ int sam3StreamForward(Sam3Session *ses, const char *hostname, int port) {
       strcpyerr(ses, "DUPLICATE_FORWARD");
       return -1;
     }
-    if ((ses->fwd_fd = sam3HandshakeIP(ses->ip, ses->port)) < 0) {
+    if ((ses->fwd_fd = fd = sam3HandshakeIP(ses->ip, ses->port)) < 0) {
       strcpyerr(ses, "IO_ERROR_SK");
       goto error;
     }
-    if (sam3tcpPrintf(ses->fwd_fd,
+    if (sam3tcpPrintf(fd,
                       "STREAM FORWARD ID=%s PORT=%d HOST=%s SILENT=%s\n",
                       ses->channel, port, hostname, checkIsSilent(ses)) < 0) {
       strcpyerr(ses, "IO_ERROR_PF");
       goto error;
     }
-    if ((rep = sam3ReadReply(ses->fwd_fd)) == NULL) {
+    if ((rep = sam3ReadReply(fd)) == NULL) {
       strcpyerr(ses, "IO_ERROR_RP");
       goto error;
     }
@@ -1187,6 +1193,10 @@ int sam3StreamForward(Sam3Session *ses, const char *hostname, int port) {
   error:
     if (rep != NULL)
       sam3FreeFieldList(rep);
+    // not when another thread closed the session meanwhile: the descriptor is
+    // closed, and can already be somebody else's
+    if (fd >= 0 && __sync_bool_compare_and_swap(&ses->fwd_fd, fd, -1))
+      sam3tcpDisconnect(fd);
     return -1;
   }
   return -1;
