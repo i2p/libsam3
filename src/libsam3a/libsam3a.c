@@ -1244,8 +1244,10 @@ int sam3aCloseSession(Sam3ASession *ses) {
     sam3aCancelSession(ses);
     while (ses->connlist != NULL)
       sam3aCloseConnection(ses->connlist);
-    if (ses->fd >= 0)
+    if (ses->fd >= 0) {
       close(ses->fd);
+      ses->fd = -1; // not a descriptor of ours any more
+    }
     if (ses->cb.cbDestroy != NULL)
       ses->cb.cbDestroy(ses);
     if (ses->params != NULL) {
@@ -1855,8 +1857,10 @@ int sam3aCancelConnection(Sam3AConnection *conn) {
 int sam3aCloseConnection(Sam3AConnection *conn) {
   if (conn != NULL) {
     sam3aCancelConnection(conn);
-    if (conn->fd >= 0)
+    if (conn->fd >= 0) {
       close(conn->fd);
+      conn->fd = -1; // not a descriptor of ours any more
+    }
     if (conn->cb.cbDestroy != NULL)
       conn->cb.cbDestroy(conn);
     for (Sam3AConnection *p = NULL, *c = conn->ses->connlist; c != NULL;
