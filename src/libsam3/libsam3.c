@@ -817,14 +817,14 @@ int sam3NameLookup(Sam3Session *ses, const char *hostname, int port,
         const char *rs = sam3FindField(rep, "RESULT"),
                    *pub = sam3FindField(rep, "VALUE");
         //
-        if (strcmp(rs, "OK") == 0) {
+        if (rs != NULL && strcmp(rs, "OK") == 0) {
           if (pub != NULL && sam3CheckValidKeyLength(pub)) {
             strncpy(ses->destkey, pub, sizeof(ses->destkey) - 1);
             ses->destkey[sizeof(ses->destkey) - 1] = 0;
             strcpyerr(ses, NULL);
             res = 0;
           }
-        } else if (rs[0]) {
+        } else if (rs != NULL && rs[0]) {
           strcpyerr(ses, rs);
         }
       }
