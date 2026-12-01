@@ -1889,10 +1889,11 @@ int sam3aAddSessionToFDSEx(Sam3ASession *ses, int maxfd, fd_set *rds,
           }
           //
           if (wrs != NULL && c->cbAIOProcessorW != NULL) {
-            if (!c->callDisconnectCB || (c->aio.dataPos < c->aio.dataUsed))
+            if (!c->callDisconnectCB || (c->aio.dataPos < c->aio.dataUsed)) {
               if (maxfd < c->fd)
                 maxfd = c->fd;
-            FD_SET(c->fd, wrs);
+              FD_SET(c->fd, wrs);
+            }
           }
         }
       }
