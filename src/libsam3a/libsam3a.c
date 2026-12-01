@@ -1239,14 +1239,14 @@ int sam3aCloseSession(Sam3ASession *ses) {
     sam3aCancelSession(ses);
     while (ses->connlist != NULL)
       sam3aCloseConnection(ses->connlist);
-    if (ses->fd >= 0)
-      close(ses->fd);
     if (ses->cb.cbDestroy != NULL)
       ses->cb.cbDestroy(ses);
     if (ses->params != NULL) {
       free(ses->params);
       ses->params = NULL;
     }
+    if (ses->fd >= 0)
+      close(ses->fd);
     memset(ses, 0, sizeof(Sam3ASession));
     ses->fd = -1;
     return 0;
@@ -1850,8 +1850,6 @@ int sam3aCancelConnection(Sam3AConnection *conn) {
 int sam3aCloseConnection(Sam3AConnection *conn) {
   if (conn != NULL) {
     sam3aCancelConnection(conn);
-    if (conn->fd >= 0)
-      close(conn->fd);
     if (conn->cb.cbDestroy != NULL)
       conn->cb.cbDestroy(conn);
     for (Sam3AConnection *p = NULL, *c = conn->ses->connlist; c != NULL;
@@ -1869,6 +1867,8 @@ int sam3aCloseConnection(Sam3AConnection *conn) {
       free(conn->params);
       conn->params = NULL;
     }
+    if (conn->fd >= 0)
+      close(conn->fd);
     memset(conn, 0, sizeof(Sam3AConnection));
     free(conn);
     return 0;
