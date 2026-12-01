@@ -999,7 +999,7 @@ Sam3Connection *sam3StreamConnect(Sam3Session *ses, const char *destkey) {
     SAMFieldList *rep;
     Sam3Connection *conn;
     //
-    for (size_t i = 0; destkey[i] != 0; i++){
+    for (size_t i = 0; destkey != NULL && destkey[i] != 0; i++){
         if (destkey[i] == '\n'){
             strcpyerr(ses, "INVALID_KEY_SYMBOLS");
             return NULL;
