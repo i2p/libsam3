@@ -127,7 +127,7 @@ int sam3tcpSetTimeoutReceive(int fd, int timeoutms) {
 }
 
 int sam3CheckValidKeyLength(const char *pubkey) {
-  if (strlen(pubkey) >= SAM3_PUBKEY_SIZE &&
+  if (pubkey != NULL && strlen(pubkey) >= SAM3_PUBKEY_SIZE &&
       strlen(pubkey) <= SAM3_PUBKEY_SIZE + SAM3_CERT_SIZE) {
     return 1;
   }
