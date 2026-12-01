@@ -859,8 +859,11 @@ static void sesDisconnect(Sam3ASession *ses) {
   if (!ses->cancelled && ses->fd >= 0) {
     ses->cancelled = 1;
     shutdown(ses->fd, SHUT_RDWR);
-    for (Sam3AConnection *c = ses->connlist; c != NULL; c = c->next)
+    // the callback of a connection may close it
+    for (Sam3AConnection *n, *c = ses->connlist; c != NULL; c = n) {
+      n = c->next;
       connDisconnect(c);
+    }
     if (ses->callDisconnectCB && ses->cb.cbDisconnected != NULL)
       ses->cb.cbDisconnected(ses);
   }
