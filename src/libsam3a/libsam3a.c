@@ -648,6 +648,7 @@ int sam3aIsGoodReply(const SAMFieldList *list, const char *r0, const char *r1,
           return 1;
         }
       }
+      return 0; // no such field
     }
     return 1;
   }
@@ -1255,7 +1256,7 @@ static void aioSesNameResChecker(Sam3ASession *ses) {
     const char *rs = sam3aFindField(rep, "RESULT"),
                *pub = sam3aFindField(rep, "VALUE");
     //
-    if (strcmp(rs, "OK") == 0) {
+    if (rs != NULL && strcmp(rs, "OK") == 0) {
       if (sam3aIsValidPubKey(pub)) {
         strncpy(ses->destkey, pub, sizeof(ses->destkey) - 1);
         ses->destkey[sizeof(ses->destkey) - 1] = 0;
@@ -1271,6 +1272,9 @@ static void aioSesNameResChecker(Sam3ASession *ses) {
       sesError(ses, rs);
       sam3aFreeFieldList(rep);
     }
+  } else {
+    sam3aFreeFieldList(rep);
+    sesError(ses, NULL);
   }
 }
 
