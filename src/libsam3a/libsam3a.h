@@ -364,6 +364,9 @@ static inline int sam3aNameLookup(Sam3ASession *ses,
  * append session fd to read and write sets if necessary
  * adds all alive session connections too
  * returns maxfd or -1
+ * a created STREAM session always adds its fd to the read set (to notice
+ * that the bridge closed it), so -1 no longer means "nothing left to do":
+ * end your loop with sam3aCancelSession() or on sam3aIsActiveSession()
  * TODO: should keep fd count so it will not exceed FD_SETSIZE!
  */
 extern int sam3aAddSessionToFDS(Sam3ASession *ses, int maxfd, fd_set *rds,

@@ -1058,8 +1058,9 @@ static int sam3aSesStartHandshake(Sam3ASession *ses,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// the session is created: the bridge has nothing more to say on this socket,
-// it is read only to notice that the bridge closed it
+// a created STREAM session: the bridge sends nothing more on this socket,
+// except a late SESSION STATUS; it is read only to notice that the bridge
+// closed it, and what is read is dropped
 static void aioSesWatcher(Sam3ASession *ses) {
   char buf[256];
   int rd = recv(ses->fd, buf, sizeof(buf), 0);
@@ -1099,7 +1100,10 @@ static void aioSesNameMeChecker(Sam3ASession *ses) {
   ses->pubkey[sizeof(ses->pubkey) - 1] = 0;
   sam3aFreeFieldList(rep);
   //
-  ses->cbAIOProcessorR = aioSesWatcher;
+  // RAW and DATAGRAM sessions get their datagrams on this socket: it is
+  // left to the application, as before
+  ses->cbAIOProcessorR =
+      (ses->type == SAM3A_SESSION_STREAM ? aioSesWatcher : NULL);
   ses->cbAIOProcessorW = NULL;
   ses->callDisconnectCB = 1;
   if (ses->cb.cbCreated != NULL)
