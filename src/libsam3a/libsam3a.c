@@ -160,10 +160,12 @@ static int sam3aSocketError(void) {
 #endif
 }
 
-// the call was interrupted, try again
+// the call was interrupted by a signal, try again
+// never on Windows: WSAEINTR means that the call was cancelled
 static int sam3aIsInterrupted(int err) {
 #ifdef _WIN32
-  return (err == WSAEINTR);
+  (void)err;
+  return 0;
 #else
   return (err == EINTR);
 #endif
@@ -181,7 +183,7 @@ static int sam3aIsWouldBlock(int err) {
 // a non-blocking connect() is started
 static int sam3aIsConnectInProgress(int err) {
 #ifdef _WIN32
-  return (err == WSAEWOULDBLOCK || err == WSAEINPROGRESS);
+  return (err == WSAEWOULDBLOCK);
 #else
   return (err == EINPROGRESS);
 #endif
