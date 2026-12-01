@@ -62,13 +62,11 @@ static void ccbError(Sam3AConnection *ct) {
           "\n===============================\nCONNECTION_ERROR: "
           "[%s]\n===============================\n",
           ct->error);
-  sam3aCancelSession(ct->ses); // nothing more to do: end the main loop
 }
 
 static void ccbDisconnected(Sam3AConnection *ct) {
   fprintf(stderr, "\n===============================\nCONNECTION_"
                   "DISCONNECTED\n===============================\n");
-  sam3aCancelSession(ct->ses); // nothing more to do: end the main loop
 }
 
 static void ccbConnected(Sam3AConnection *ct) {
