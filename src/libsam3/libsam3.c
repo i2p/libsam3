@@ -885,6 +885,7 @@ int sam3CloseSession(Sam3Session *ses) {
       sam3tcpDisconnect(ses->fd);
     memset(ses, 0, sizeof(Sam3Session));
     ses->fd = -1;
+    ses->fwd_fd = -1;
     return 0;
   }
   return -1;
