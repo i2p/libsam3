@@ -27,8 +27,7 @@ export CFLAGS='-Wall -O2 '
 export LDFLAGS='-lmingw32 -lws2_32 -lwsock32 -mwindows'
 ```
 
-and run `make build`. Only libsam3 is available for Windows, libsam3a will be
-made available at a later date.
+and run `make build`. Both libsam3 and libsam3a are available for Windows.
 `
 
 ## Linker(Windows)
