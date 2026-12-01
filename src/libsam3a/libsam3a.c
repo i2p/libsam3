@@ -1222,11 +1222,7 @@ int sam3aCloseSession(Sam3ASession *ses) {
       free(ses->params);
       ses->params = NULL;
     }
-    if (ses->fd >= 0)
-      close(ses->fd);
     memset(ses, 0, sizeof(Sam3ASession));
-    ses->fd = -1;
-    return 0;
   }
   return -1;
 }
@@ -1844,11 +1840,8 @@ int sam3aCloseConnection(Sam3AConnection *conn) {
       free(conn->params);
       conn->params = NULL;
     }
-    if (conn->fd >= 0)
-      close(conn->fd);
     memset(conn, 0, sizeof(Sam3AConnection));
     free(conn);
-    return 0;
   }
   return -1;
 }
