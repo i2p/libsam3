@@ -1543,10 +1543,8 @@ static void aioConnDataWriter(Sam3AConnection *conn) {
   //
   if (conn->aio.dataPos >= conn->aio.dataUsed) {
     conn->aio.dataPos = conn->aio.dataUsed = 0;
-    if (conn->cb.cbSent != NULL)
-      conn->cb.cbSent(conn);
+    // shrink the buffer while it is empty: cbSent() may queue new data
     if (conn->aio.dataSize > 8192) {
-      // shrink buffer
       char *nn = realloc(conn->aio.data, 8192);
       //
       if (nn != NULL) {
@@ -1554,6 +1552,8 @@ static void aioConnDataWriter(Sam3AConnection *conn) {
         conn->aio.dataSize = 8192;
       }
     }
+    if (conn->cb.cbSent != NULL)
+      conn->cb.cbSent(conn);
   }
 }
 
