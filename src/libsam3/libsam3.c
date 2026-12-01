@@ -919,6 +919,9 @@ int sam3CreateSession(Sam3Session *ses, const char *hostname, int port,
       goto error;
     if ((int)type < 0 || (int)type > 2)
       goto error;
+    if ((int)sigType < 0 ||
+        (int)sigType >= (int)(sizeof(sigtypes) / sizeof(sigtypes[0])))
+      goto error;
     if (privkey == NULL)
       privkey = "TRANSIENT";
     //
