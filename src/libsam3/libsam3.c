@@ -331,14 +331,17 @@ int sam3tcpReceiveStr(int fd, char *dest, size_t maxSize) {
       continue; // interrupted by signal
     if (rd <= 0)
       return -1; // error or connection closed; alas
-    // check for EOL
-    d[maxSize - 1] = 0;
-    if ((e = strchr(d, '\n')) != NULL) {
+    // check for EOL in the bytes received: a NUL byte must not hide it
+    if ((e = memchr(d, '\n', rd)) != NULL) {
       rd = e - d + 1; // bytes to receive
       if (sam3tcpReceive(fd, d, rd) != rd)
         return -1;   // alas
       d[rd - 1] = 0; // remove '\n'
-      return 0;      // done
+      // a line with a NUL byte in it is not a SAM line: it is taken out of
+      // the stream and refused, instead of being cut at the NUL
+      if (memchr(dest, 0, (d + rd - 1) - dest) != NULL)
+        return -1;
+      return 0; // done
     } else {
       // let's receive this part and go on
       if (sam3tcpReceive(fd, d, rd) != rd)
