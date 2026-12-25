@@ -127,7 +127,7 @@ int sam3tcpSetTimeoutReceive(int fd, int timeoutms) {
 }
 
 int sam3CheckValidKeyLength(const char *pubkey) {
-  if (strlen(pubkey) >= SAM3_PUBKEY_SIZE &&
+  if (pubkey != NULL && strlen(pubkey) >= SAM3_PUBKEY_SIZE &&
       strlen(pubkey) <= SAM3_PUBKEY_SIZE + SAM3_CERT_SIZE) {
     return 1;
   }
@@ -221,6 +221,17 @@ int sam3tcpDisconnect(int fd) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// was the last socket call interrupted by a signal, so that it must be
+// tried again? never on Windows: Winsock does not set errno, and its
+// WSAEINTR means that the call was cancelled
+static int sam3tcpIsInterrupted(void) {
+#ifdef __MINGW32__
+  return 0;
+#else
+  return (errno == EINTR);
+#endif
+}
+
 // <0: error; 0: ok
 int sam3tcpSend(int fd, const void *buf, size_t bufSize) {
   const char *c = (const char *)buf;
@@ -231,7 +242,7 @@ int sam3tcpSend(int fd, const void *buf, size_t bufSize) {
   while (bufSize > 0) {
     int wr = send(fd, c, bufSize, MSG_NOSIGNAL);
     //
-    if (wr < 0 && errno == EINTR)
+    if (wr < 0 && sam3tcpIsInterrupted())
       continue; // interrupted by signal
     if (wr <= 0)
       return -1; // either error or
@@ -255,7 +266,7 @@ ssize_t sam3tcpReceiveEx(int fd, void *buf, size_t bufSize, int allowPartial) {
   while (bufSize > 0) {
     int rd = recv(fd, c, bufSize, 0);
     //
-    if (rd < 0 && errno == EINTR)
+    if (rd < 0 && sam3tcpIsInterrupted())
       continue; // interrupted by signal
     if (rd == 0)
       return total;
@@ -327,31 +338,24 @@ int sam3tcpReceiveStr(int fd, char *dest, size_t maxSize) {
     char *e;
     int rd = recv(fd, d, maxSize - 1, MSG_PEEK);
     //
-    if (rd < 0 && errno == EINTR)
+    if (rd < 0 && sam3tcpIsInterrupted())
       continue; // interrupted by signal
-    if (rd == 0) {
-      rd = recv(fd, d, 1, 0);
-      if (rd < 0 && errno == EINTR)
-        continue; // interrupted by signal
-      if (d[0] == '\n') {
-        d[0] = 0; // remove '\n'
-        return 0;
-      }
-    } else {
-      if (rd < 0)
-        return -1; // error or connection closed; alas
-    }
-    // check for EOL
-    d[maxSize - 1] = 0;
-    if ((e = strchr(d, '\n')) != NULL) {
+    if (rd <= 0)
+      return -1; // error or connection closed; alas
+    // check for EOL in the bytes received: a NUL byte must not hide it
+    if ((e = memchr(d, '\n', rd)) != NULL) {
       rd = e - d + 1; // bytes to receive
-      if (sam3tcpReceive(fd, d, rd) < 0)
+      if (sam3tcpReceive(fd, d, rd) != rd)
         return -1;   // alas
       d[rd - 1] = 0; // remove '\n'
-      return 0;      // done
+      // a line with a NUL byte in it is not a SAM line: it is taken out of
+      // the stream and refused, instead of being cut at the NUL
+      if (memchr(dest, 0, (d + rd - 1) - dest) != NULL)
+        return -1;
+      return 0; // done
     } else {
       // let's receive this part and go on
-      if (sam3tcpReceive(fd, d, rd) < 0)
+      if (sam3tcpReceive(fd, d, rd) != rd)
         return -1; // alas
       maxSize -= rd;
       d += rd;
@@ -600,6 +604,7 @@ int sam3IsGoodReply(const SAMFieldList *list, const char *r0, const char *r1,
           return 1;
         }
       }
+      return 0; // no such field
     }
     return 1;
   }
@@ -827,14 +832,14 @@ int sam3NameLookup(Sam3Session *ses, const char *hostname, int port,
         const char *rs = sam3FindField(rep, "RESULT"),
                    *pub = sam3FindField(rep, "VALUE");
         //
-        if (strcmp(rs, "OK") == 0) {
+        if (rs != NULL && strcmp(rs, "OK") == 0) {
           if (pub != NULL && sam3CheckValidKeyLength(pub)) {
             strncpy(ses->destkey, pub, sizeof(ses->destkey) - 1);
             ses->destkey[sizeof(ses->destkey) - 1] = 0;
             strcpyerr(ses, NULL);
             res = 0;
           }
-        } else if (rs[0]) {
+        } else if (rs != NULL && rs[0]) {
           strcpyerr(ses, rs);
         }
       }
@@ -883,12 +888,18 @@ int sam3CloseSession(Sam3Session *ses) {
       sam3CloseConnectionInternal(c);
       free(c);
     }
-    if (ses->fwd_fd >= 0)
-      sam3tcpDisconnect(ses->fwd_fd);
+    if (ses->fwd_fd >= 0) {
+      int fd = ses->fwd_fd;
+      //
+      // sam3StreamForward(), in another thread, may be about to close it
+      if (__sync_bool_compare_and_swap(&ses->fwd_fd, fd, -1))
+        sam3tcpDisconnect(fd);
+    }
     if (ses->fd >= 0)
       sam3tcpDisconnect(ses->fd);
     memset(ses, 0, sizeof(Sam3Session));
     ses->fd = -1;
+    ses->fwd_fd = -1;
     return 0;
   }
   return -1;
@@ -928,6 +939,9 @@ int sam3CreateSession(Sam3Session *ses, const char *hostname, int port,
     if (privkey != NULL && strlen(privkey) < SAM3_PRIVKEY_MIN_SIZE)
       goto error;
     if ((int)type < 0 || (int)type > 2)
+      goto error;
+    if ((int)sigType < 0 ||
+        (int)sigType >= (int)(sizeof(sigtypes) / sizeof(sigtypes[0])))
       goto error;
     if (privkey == NULL)
       privkey = "TRANSIENT";
@@ -1006,7 +1020,7 @@ Sam3Connection *sam3StreamConnect(Sam3Session *ses, const char *destkey) {
     SAMFieldList *rep;
     Sam3Connection *conn;
     //
-    for (size_t i = 0; destkey[i] != 0; i++){
+    for (size_t i = 0; destkey != NULL && destkey[i] != 0; i++){
         if (destkey[i] == '\n'){
             strcpyerr(ses, "INVALID_KEY_SYMBOLS");
             return NULL;
@@ -1154,6 +1168,8 @@ const char *checkIsSilent(Sam3Session *ses) {
 int sam3StreamForward(Sam3Session *ses, const char *hostname, int port) {
   if (ses != NULL) {
     SAMFieldList *rep = NULL;
+    size_t hostlen;
+    int fd, quoted;
     //
     if (ses->type != SAM3_SESSION_STREAM) {
       strcpyerr(ses, "INVALID_SESSION_TYPE");
@@ -1167,17 +1183,44 @@ int sam3StreamForward(Sam3Session *ses, const char *hostname, int port) {
       strcpyerr(ses, "DUPLICATE_FORWARD");
       return -1;
     }
-    if ((ses->fwd_fd = sam3HandshakeIP(ses->ip, ses->port)) < 0) {
+    if (hostname == NULL) {
+      strcpyerr(ses, "INVALID_HOSTNAME");
+      return -1;
+    }
+    // blanks at the end (a line feed left by fgets()) are not sent: those of
+    // ASCII, isspace() follows the locale and would cut UTF-8
+    hostlen = strlen(hostname);
+    while (hostlen > 0 && (hostname[hostlen - 1] == ' ' ||
+                           (hostname[hostlen - 1] >= '\t' &&
+                            hostname[hostlen - 1] <= '\r')))
+      --hostlen;
+    if (hostlen > 1024 * 1024) { // far longer than any name; must fit an int
+      strcpyerr(ses, "INVALID_HOSTNAME");
+      return -1;
+    }
+    // a space, a control character or a quote would end the HOST token and
+    // add others to the command; a backslash would make it take the next ones.
+    // the whole hostname can be between double quotes
+    quoted = (hostlen > 2 && hostname[0] == '"' && hostname[hostlen - 1] == '"');
+    for (size_t f = quoted; f < hostlen - quoted; ++f) {
+      if ((unsigned char)hostname[f] <= 32 || hostname[f] == 127 ||
+          hostname[f] == '"' || hostname[f] == '\\') {
+        strcpyerr(ses, "INVALID_HOSTNAME");
+        return -1;
+      }
+    }
+    if ((ses->fwd_fd = fd = sam3HandshakeIP(ses->ip, ses->port)) < 0) {
       strcpyerr(ses, "IO_ERROR_SK");
       goto error;
     }
-    if (sam3tcpPrintf(ses->fwd_fd,
-                      "STREAM FORWARD ID=%s PORT=%d HOST=%s SILENT=%s\n",
-                      ses->channel, port, hostname, checkIsSilent(ses)) < 0) {
+    if (sam3tcpPrintf(fd,
+                      "STREAM FORWARD ID=%s PORT=%d%s%.*s SILENT=%s\n",
+                      ses->channel, port, (hostlen > 0 ? " HOST=" : ""),
+                      (int)hostlen, hostname, checkIsSilent(ses)) < 0) {
       strcpyerr(ses, "IO_ERROR_PF");
       goto error;
     }
-    if ((rep = sam3ReadReply(ses->fwd_fd)) == NULL) {
+    if ((rep = sam3ReadReply(fd)) == NULL) {
       strcpyerr(ses, "IO_ERROR_RP");
       goto error;
     }
@@ -1193,6 +1236,10 @@ int sam3StreamForward(Sam3Session *ses, const char *hostname, int port) {
   error:
     if (rep != NULL)
       sam3FreeFieldList(rep);
+    // not when another thread closed the session meanwhile: the descriptor is
+    // closed, and can already be somebody else's
+    if (fd >= 0 && __sync_bool_compare_and_swap(&ses->fwd_fd, fd, -1))
+      sam3tcpDisconnect(fd);
     return -1;
   }
   return -1;
